@@ -73,28 +73,42 @@ function parseCSV(texto) {
   return linhas;
 }
 
-async function carregar() {
-  try {
-    const sep = URL_CSV.includes("?") ? "&" : "?";
-    const r = await fetch(URL_CSV + sep + "t=" + Date.now());
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const linhas = parseCSV(await r.text()).slice(1).filter(l => l.some(c => c.trim()));
+function carregar() {
+  const nomeCb = "cb" + Date.now();
+  const script = document.createElement("script");
 
-    grupos = {};
-    linhas.forEach(l => {
-      const nome = (l[0] || "").trim();
-      const pos = (l[1] || "").trim() || "Sem posição";
-      if (!nome) return;
-      (grupos[pos] = grupos[pos] || []).push(nome);
-    });
+  window[nomeCb] = dados => {
+    try {
+      const linhas = dados.slice(1).filter(l => l.some(c => String(c).trim()));
+      grupos = {};
+      linhas.forEach(l => {
+        const nome = String(l[0] || "").trim();
+        const pos = String(l[1] || "").trim() || "Sem posição";
+        if (!nome) return;
+        (grupos[pos] = grupos[pos] || []).push(nome);
+      });
+      desenhar();
+      document.getElementById("erro").textContent = "";
+      document.getElementById("atualizado").textContent =
+        "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
+    } catch (e) {
+      document.getElementById("erro").textContent = "Erro ao processar: " + e.message;
+    } finally {
+      delete window[nomeCb];
+      script.remove();
+    }
+  };
 
-    desenhar();
-    document.getElementById("erro").textContent = "";
-    document.getElementById("atualizado").textContent =
-      "Atualizado às " + new Date().toLocaleTimeString("pt-BR");
-  } catch (e) {
-    document.getElementById("erro").textContent = "Não foi possível carregar a planilha: " + e.message;
-  }
+  script.onerror = () => {
+    document.getElementById("erro").textContent =
+      "Não foi possível carregar a planilha (bloqueio de acesso ou link inválido).";
+    delete window[nomeCb];
+    script.remove();
+  };
+
+  const sep = URL_CSV.includes("?") ? "&" : "?";
+  script.src = URL_CSV + sep + "callback=" + nomeCb + "&t=" + Date.now();
+  document.body.appendChild(script);
 }
 
 function desenhar() {
